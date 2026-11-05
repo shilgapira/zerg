@@ -44,8 +44,9 @@ is a hard error) and writes a launcher to `$TMPDIR/claude-spawn/` (without `TMPD
 `/tmp/claude-spawn-<uid>/`, mode 700 and refused unless the user owns it; on Windows a job folder instead; see
 Windows). The launcher is one brace group: it deletes itself, clears the screen,
 prints a banner (the name is a printf argument, never part of the format; names with control characters are
-rejected up front), `cd`s, and runs `claude -n <name> --permission-mode <mode> --autocompact <tokens>` with the
-prompt embedded as a quoted heredoc. The mode defaults to `auto`, since workers run unattended. With `--report-to`,
+rejected up front), `cd`s, and runs `claude -n <name> --permission-mode <mode>` (plus `--model`, `--effort` and
+`--autocompact` when given; the model is validated as one token not starting with `-`) with the prompt embedded as
+a quoted heredoc. The mode defaults to `auto`, since workers run unattended. With `--report-to`,
 the report-back protocol goes in `--append-system-prompt` rather than the kickoff, because the system prompt
 survives compaction. `--autocompact` defaults to `auto`, which passes no flag so the user's settings apply; a value
 is validated and normalized (to a plain token count) before any tab opens, using the same rule as the CLI. The new
@@ -118,7 +119,8 @@ Facts established with a probe session in Desktop:
 - `start_session` takes `title` (the exact ListAgents name), `prompt`, `cwd` (real path; a symlinked spelling is
   refused; for an untrusted folder the call waits on the user's trust dialog, and Cancel returns an error with
   nothing started; on Mac and Windows), `permission_mode` (at most the caller's), `model`
-  and `effort` (no higher than the caller's), `context` fresh or fork, `use_worktree`, `preset`, and more, but no
+  and `effort` (fresh sessions only, no higher than the caller's; a higher model is silently ignored, and
+  `model: "sonnet"` started a Sonnet worker), `context` fresh or fork, `use_worktree`, `preset`, and more, but no
   system prompt, settings, env or auto-compact option.
 - Sessions start as linked children: nested in the sidebar, archived with the parent in some cases, and the parent
   gets a ~1-1.5 KB note after every worker turn, which starts a parent turn when the parent is idle.
@@ -163,15 +165,15 @@ spelling for `start_session`). Keep the two in sync, including `normalize_autoco
 `lib/worker.sh`. `make check` cannot parse PowerShell here, so test changes on Windows with
 `powershell -NoProfile -ExecutionPolicy Bypass -File tests\desktop_compact_test.ps1`.
 
-The CLI in Windows Terminal goes through `launch.sh` in Git Bash: instead of a bash launcher it writes a job folder
-(one file per value: name, dir, mode, autocompact, system, prompt) and opens a tab running `lib/wt_launcher.ps1`, which
-reads and deletes the job and starts `claude` with each value as one argument. The tab script refuses `;` in its paths
-(`wt.exe` splits on it even inside quotes; the title escapes it as `;`) and checks first that `claude` resolves in
-the target shell with the user's profile. `launch.sh` caps the job at 30000 bytes, under the 32767-character
-Windows command line. Windows PowerShell 5.1 and pwsh before 7.3 pass native arguments the legacy way, so the
-launcher escapes embedded quotes and the trailing backslashes of arguments with spaces itself; tested byte-exact
-under 5.1 and 7.4 with quotes, `$`, `%`, `;`, `&`, backticks, backslashes and non-ASCII. Tab placement is
-`wt -w 0`: the most recently focused window, not necessarily the caller's (see below).
+The CLI in Windows Terminal goes through `launch.sh` in Git Bash: instead of a bash launcher it writes a job folder (one
+file per value: name, dir, mode, model, effort, autocompact, system, prompt) and opens a tab running
+`lib/wt_launcher.ps1`, which reads and deletes the job and starts `claude` with each value as one argument. The tab
+script refuses `;` in its paths (`wt.exe` splits on it even inside quotes; the title escapes it as `;`) and checks first
+that `claude` resolves in the target shell with the user's profile. `launch.sh` caps the job at 30000 bytes, under the
+32767-character Windows command line. Windows PowerShell 5.1 and pwsh before 7.3 pass native arguments the legacy way,
+so the launcher escapes embedded quotes and the trailing backslashes of arguments with spaces itself; tested byte-exact
+under 5.1 and 7.4 with quotes, `$`, `%`, `;`, `&`, backticks, backslashes and non-ASCII. Tab placement is `wt -w 0`: the
+most recently focused window, not necessarily the caller's (see below).
 
 Facts from verification sessions on Windows 11 (Claude Desktop 2.42304.2, bundled CLI 2.1.299):
 - Claude Desktop behaves as on the Mac: `start_session`, `detach_session`, `list_events` and the parameters match;

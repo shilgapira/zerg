@@ -10,6 +10,8 @@ kickoff prompt.
   --dir <trusted project folder> \
   [--report-to "<your own session name>"] \
   [--permission-mode <auto|plan|acceptEdits|...>, default auto] \
+  [--model <sonnet|opus|haiku|fable or a full model name>] \
+  [--effort <low|medium|high|xhigh|max>] \
   [--autocompact <auto|100k-1M, default auto; 200 means 200k>] \
   [--dry-run]
 ```
@@ -50,9 +52,11 @@ When the calling skill gives its own rules for any of these, follow those.
    user asks. For a planning-only task, stay in `auto` and tell the worker in the kickoff to only
    plan and change nothing.
 6. **Auto-compact**: pass `--autocompact` only when the user or the skill you follow gives a value.
-7. **Verify**: neither `launched:` nor the panel means the worker is up. Wait for the check-in, or
+7. **Model and effort**: pass `--model` only when the user names a model ("a Sonnet session" -> `sonnet`), and
+   `--effort` only when the user gives a level; otherwise the worker uses the user's defaults.
+8. **Verify**: neither `launched:` nor the panel means the worker is up. Wait for the check-in, or
    (without `--report-to`) call ListAgents after a few seconds and look for the exact name. If it
    is missing, tell the user which tab to look at; do not retry, since a retry opens a second tab.
    A `spawn:` error before any tab opened is safe to fix and rerun.
-8. **Working with it**: send follow-ups with SendMessage to the worker's name; its reports arrive
+9. **Working with it**: send follow-ups with SendMessage to the worker's name; its reports arrive
    as messages. It keeps running until someone exits it.

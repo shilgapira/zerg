@@ -1,6 +1,6 @@
 #!/bin/bash
 # Usage: launch.sh --name NAME --prompt-file FILE [--report-to SESSION] [--dir DIR] [--permission-mode MODE]
-#                  [--autocompact auto|TOKENS] [--dry-run]
+#                  [--model MODEL] [--effort LEVEL] [--autocompact auto|TOKENS] [--dry-run]
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -29,10 +29,10 @@ esac
 # LC_ALL=C: in a UTF-8 locale sed fails on invalid UTF-8, and inside $(...) that would leave an empty value.
 shquote() { printf "'%s'" "$(printf '%s' "$1" | LC_ALL=C sed "s/'/'\\\\''/g")"; }
 
-name="" prompt_file="" report_to="" dir="$PWD" mode=auto autocompact=auto dry_run=0
+name="" prompt_file="" report_to="" dir="$PWD" mode=auto model="" effort="" autocompact=auto dry_run=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --name | --prompt-file | --report-to | --dir | --permission-mode | --autocompact)
+    --name | --prompt-file | --report-to | --dir | --permission-mode | --model | --effort | --autocompact)
       [ $# -ge 2 ] || die "$1 needs a value" ;;
   esac
   case "$1" in
@@ -41,6 +41,9 @@ while [ $# -gt 0 ]; do
     --report-to) report_to="${2:-}"; shift 2 ;;
     --dir) dir="${2:-}"; shift 2 ;;
     --permission-mode) mode="${2:-}"; shift 2 ;;
+    # empty means "not given" below, so an empty value (an unfilled variable) is refused here
+    --model) model="${2:-}"; [ -n "$model" ] || die "--model needs a value"; shift 2 ;;
+    --effort) effort="${2:-}"; [ -n "$effort" ] || die "--effort needs a value"; shift 2 ;;
     --autocompact) autocompact="${2:-}"; shift 2 ;;
     --dry-run) dry_run=1; shift ;;
     *) die "unknown argument: $1" ;;
@@ -53,6 +56,14 @@ done
 case "$mode" in
   acceptEdits | auto | bypassPermissions | manual | dontAsk | plan) ;;
   *) die "invalid --permission-mode: $mode (acceptEdits, auto, bypassPermissions, manual, dontAsk, plan)" ;;
+esac
+# one token, never read as a flag; "]" leads the bracket since a backslash inside one is literal in bash 3.2
+model_re='^[][A-Za-z0-9._:-]+$'
+[ -z "$model" ] || { [[ "$model" =~ $model_re ]] && [[ "$model" != -* ]]; } ||
+  die "invalid --model: $model (an alias such as sonnet, or a full model name)"
+case "$effort" in
+  "" | low | medium | high | xhigh | max) ;;
+  *) die "invalid --effort: $effort (low, medium, high, xhigh, max)" ;;
 esac
 [ -n "$prompt_file" ] || die "--prompt-file is required"
 [ -f "$prompt_file" ] || die "prompt file not found: $prompt_file"
@@ -109,6 +120,8 @@ if [ "$terminal" = windows_terminal ]; then
   printf '%s' "$name" > "$launcher/name.txt"
   printf '%s' "$(cygpath -w "$dir")" > "$launcher/dir.txt"
   printf '%s' "$mode" > "$launcher/mode.txt"
+  [ -z "$model" ] || printf '%s' "$model" > "$launcher/model.txt"
+  [ -z "$effort" ] || printf '%s' "$effort" > "$launcher/effort.txt"
   [ "$ac_value" = auto ] || printf '%s' "$ac_value" > "$launcher/autocompact.txt"
   [ -z "$report_to" ] || printf '%s' "$(report_protocol "$report_to")" > "$launcher/system.txt"
   cp "$prompt_file" "$launcher/prompt.txt"
@@ -134,6 +147,8 @@ else
     printf 'cd %s &&\n' "$(shquote "$dir")"
     printf 'claude -n %s' "$(shquote "$name")"
     printf ' --permission-mode %s' "$(shquote "$mode")"
+    [ -z "$model" ] || printf ' --model %s' "$(shquote "$model")"
+    [ -z "$effort" ] || printf ' --effort %s' "$effort"
     [ "$ac_value" = auto ] || printf ' --autocompact %s' "$ac_value"
     if [ -n "$report_to" ]; then
       printf ' --append-system-prompt %s' "$(shquote "$(report_protocol "$report_to")")"

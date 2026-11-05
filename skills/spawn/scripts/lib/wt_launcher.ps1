@@ -12,6 +12,7 @@ function Native-Arg([string]$value) {
   return $value
 }
 $name = Read-Job 'name.txt'; $dir = Read-Job 'dir.txt'; $mode = Read-Job 'mode.txt'
+$model = Read-Job 'model.txt'; $effort = Read-Job 'effort.txt'
 $autocompact = Read-Job 'autocompact.txt'; $system = Read-Job 'system.txt'; $prompt = Read-Job 'prompt.txt'
 Remove-Item -LiteralPath $Job -Recurse -Force -ErrorAction SilentlyContinue
 Clear-Host
@@ -32,6 +33,8 @@ if (-not $claude) {
 }
 $legacyPassing = -not ($PSVersionTable.PSVersion -ge [version]'7.3' -and $PSNativeCommandArgumentPassing -ne 'Legacy')
 $arguments = @('-n', (Native-Arg $name), '--permission-mode', $mode)
+if ($model) { $arguments += @('--model', $model) }
+if ($effort) { $arguments += @('--effort', $effort) }
 if ($autocompact) { $arguments += @('--autocompact', $autocompact) }
 if ($system) { $arguments += @('--append-system-prompt', (Native-Arg $system)) }
 $arguments += (Native-Arg $prompt)

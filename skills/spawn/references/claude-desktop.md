@@ -25,8 +25,9 @@ exact canonical one (true case, uppercase drive letter, backslashes).
    ListAgents and SendMessage name); `prompt` = the kickoff followed by the output of
    `<helper> protocol --report-to "<your name>"`; `context` fresh with a `background` of at least 80
    characters; `cwd` = `<dir>`; `use_worktree` false; `permission_mode` auto (it cannot exceed your
-   own mode, so omit it if you are not in auto or bypass). Its result says to end your turn and not
-   wait; do steps 4 and 5 first.
+   own mode, so omit it if you are not in auto or bypass); `model` and `effort` only as the Model
+   and effort convention below says. Its result says to end your turn and not wait; do steps 4 and
+   5 first.
 4. `detach_session` on the new session (its id is in the `start_session` result), so it is a
    sibling: without this, every worker turn notifies and may wake you. Desktop refuses to detach
    when you run in a Desktop-made worktree; the worker then stays linked and keeps notifying you.
@@ -59,11 +60,15 @@ When the calling skill gives its own rules for any of these, follow those.
    user asks. For a planning-only task, stay in `auto` and tell the worker in the kickoff to only
    plan and change nothing.
 6. **Auto-compact**: do steps 2 and 5 only when the user or the skill you follow gives a value.
-7. **Verify**: `start_session` returning means only that the session was created. Wait for the
+7. **Model and effort**: pass `model` only when the user names a model ("a Sonnet session" -> `sonnet`), and
+   `effort` only when the user gives a level; otherwise the worker uses the user's defaults. Pass neither
+   above your own, which Desktop does not take; when the user asks for a higher one, start the worker
+   without it and tell them why.
+8. **Verify**: `start_session` returning means only that the session was created. Wait for the
    check-in, or confirm with `list_events` (it works after detaching too). If neither shows the
    worker running, check the session before starting another; do not retry, since a retry creates
    a second session. A `start_session` error started nothing and is safe to fix and rerun.
-8. **Working with it**: send follow-ups with SendMessage to the worker's title (or its `local_`
+9. **Working with it**: send follow-ups with SendMessage to the worker's title (or its `local_`
    id); its reports arrive as messages. It keeps running until the user archives it. Its reports go
    to the name you passed to `--report-to`, so if your own session is renamed later, tell the
    worker the new name.

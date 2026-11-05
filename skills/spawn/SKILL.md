@@ -8,3 +8,5 @@ description: Start a new named Claude Code session in a new tab or window with a
 If you are running in Claude Desktop (`CLAUDE_CODE_ENTRYPOINT` is `claude-desktop`, or `mcp__ccd_session__start_session`
 is among your tools, possibly deferred), read and follow `${CLAUDE_SKILL_DIR}/references/claude-desktop.md`. Otherwise
 read and follow `${CLAUDE_SKILL_DIR}/references/terminal.md`. `<skill dir>` in those files means `${CLAUDE_SKILL_DIR}`.
+
+Prepare everything first, then tell the user in one line which session is about to open, right before launching it.
