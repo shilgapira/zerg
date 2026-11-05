@@ -1,6 +1,6 @@
 #!/bin/bash
 # Usage: launch.sh --name NAME --prompt-file FILE [--report-to SESSION] [--dir DIR] [--permission-mode MODE]
-#                  [--model MODEL] [--effort LEVEL] [--autocompact auto|TOKENS] [--dry-run]
+#                  [--model MODEL] [--effort LEVEL] [--autocompact auto|TOKENS] [--fork] [--dry-run]
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -29,7 +29,7 @@ esac
 # LC_ALL=C: in a UTF-8 locale sed fails on invalid UTF-8, and inside $(...) that would leave an empty value.
 shquote() { printf "'%s'" "$(printf '%s' "$1" | LC_ALL=C sed "s/'/'\\\\''/g")"; }
 
-name="" prompt_file="" report_to="" dir="$PWD" mode=auto model="" effort="" autocompact=auto dry_run=0
+name="" prompt_file="" report_to="" dir="$PWD" mode=auto model="" effort="" autocompact=auto fork=0 dry_run=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --name | --prompt-file | --report-to | --dir | --permission-mode | --model | --effort | --autocompact)
@@ -45,6 +45,7 @@ while [ $# -gt 0 ]; do
     --model) model="${2:-}"; [ -n "$model" ] || die "--model needs a value"; shift 2 ;;
     --effort) effort="${2:-}"; [ -n "$effort" ] || die "--effort needs a value"; shift 2 ;;
     --autocompact) autocompact="${2:-}"; shift 2 ;;
+    --fork) fork=1; shift ;;
     --dry-run) dry_run=1; shift ;;
     *) die "unknown argument: $1" ;;
   esac
@@ -52,6 +53,8 @@ done
 
 [ -n "$name" ] || die "--name is required"
 [[ "$name" != *[[:cntrl:]]* ]] || die "--name must not contain control characters"
+# a fork carries it in the prompt heredoc, where a newline could end the heredoc early
+[[ "$report_to" != *[[:cntrl:]]* ]] || die "--report-to must not contain control characters"
 # The modes claude --help lists.
 case "$mode" in
   acceptEdits | auto | bypassPermissions | manual | dontAsk | plan) ;;
@@ -65,6 +68,12 @@ case "$effort" in
   "" | low | medium | high | xhigh | max) ;;
   *) die "invalid --effort: $effort (low, medium, high, xhigh, max)" ;;
 esac
+session_id=""
+if [ "$fork" = 1 ]; then
+  session_id="${CLAUDE_CODE_SESSION_ID:-}"
+  [[ "$session_id" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]] ||
+    die "--fork needs CLAUDE_CODE_SESSION_ID; run it from a Claude Code session"
+fi
 [ -n "$prompt_file" ] || die "--prompt-file is required"
 [ -f "$prompt_file" ] || die "prompt file not found: $prompt_file"
 [ -s "$prompt_file" ] || die "prompt file is empty: $prompt_file"
@@ -72,6 +81,11 @@ esac
 dir="$(cd "$dir" && pwd)"
 
 ac_value="$(normalize_autocompact "$autocompact")" || die "invalid --autocompact: $autocompact (auto, or 100k to 1M)"
+
+compose_prompt() {
+  [ "$fork" = 0 ] || fork_head "$name" "$report_to"
+  cat "$prompt_file"
+}
 
 caller_tty=""
 pid=$$
@@ -123,15 +137,18 @@ if [ "$terminal" = windows_terminal ]; then
   [ -z "$model" ] || printf '%s' "$model" > "$launcher/model.txt"
   [ -z "$effort" ] || printf '%s' "$effort" > "$launcher/effort.txt"
   [ "$ac_value" = auto ] || printf '%s' "$ac_value" > "$launcher/autocompact.txt"
-  [ -z "$report_to" ] || printf '%s' "$(report_protocol "$report_to")" > "$launcher/system.txt"
-  cp "$prompt_file" "$launcher/prompt.txt"
+  [ -z "$session_id" ] || printf '%s' "$session_id" > "$launcher/resume.txt"
+  if [ -n "$report_to" ] && [ "$fork" = 0 ]; then
+    printf '%s' "$(report_protocol "$report_to")" > "$launcher/system.txt"
+  fi
+  compose_prompt > "$launcher/prompt.txt"
   if [ "$(cat "$launcher"/*.txt | wc -c)" -gt 30000 ]; then
     rm -rf "$launcher"; die "prompt too long for a Windows command line; keep the prompt file under about 28 KB"
   fi
 else
   launcher="$launcher_dir/${slug:-session}-$(date +%Y%m%d-%H%M%S)-$$.sh"
   eof="SPAWN_PROMPT_$(date +%s)_$$"
-  grep -qx "$eof" "$prompt_file" && die "prompt file contains the heredoc delimiter $eof"
+  compose_prompt | grep -qx "$eof" && die "prompt file contains the heredoc delimiter $eof"
   {
     printf '{\n'
     printf 'rm -f %s\n' "$(shquote "$launcher")"
@@ -139,18 +156,20 @@ else
     printf 'printf %s %s\n' "$(shquote '\nNew agent session:\n\033[1m%s\033[0m\n\n')" \
       "$(shquote "$name")"
     # set by a terminal first started inside a Claude session; a worker with them is a child, unreachable by name
-    printf 'unset CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_ENTRYPOINT CLAUDECODE CLAUDE_CODE_SSE_PORT\n'
+    printf '%s\n' 'unset CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_ENTRYPOINT CLAUDECODE CLAUDE_CODE_SSE_PORT' \
+      'unset CLAUDE_CODE_SESSION_ID'
     # never inside $(...): there bash 3.2 lets an apostrophe or ")" in the prompt break out (CLAUDE.md, Traps)
     printf 'IFS= read -r -d %s spawn_prompt <<%s\n' "''" "$(shquote "$eof")"
-    cat "$prompt_file"
+    compose_prompt
     printf '\n%s\n' "$eof"
     printf 'cd %s &&\n' "$(shquote "$dir")"
     printf 'claude -n %s' "$(shquote "$name")"
+    [ -z "$session_id" ] || printf ' --resume %s --fork-session' "$session_id"
     printf ' --permission-mode %s' "$(shquote "$mode")"
     [ -z "$model" ] || printf ' --model %s' "$(shquote "$model")"
     [ -z "$effort" ] || printf ' --effort %s' "$effort"
     [ "$ac_value" = auto ] || printf ' --autocompact %s' "$ac_value"
-    if [ -n "$report_to" ]; then
+    if [ -n "$report_to" ] && [ "$fork" = 0 ]; then
       printf ' --append-system-prompt %s' "$(shquote "$(report_protocol "$report_to")")"
     fi
     # drop the newline the heredoc keeps before the delimiter

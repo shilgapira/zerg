@@ -27,3 +27,19 @@ report_protocol() {
     "message again; instead SendMessage to \"$1\" a short status: that you were compacted, where the task stands, " \
     "and what you are doing next."
 }
+
+fork_preamble() {
+  printf '%s' \
+    "You are a new session named \"$1\", forked from the session whose conversation is above: that conversation is " \
+    "a copy of its history. The call that launched you succeeded, though it may show as interrupted or unfinished; " \
+    "do not repeat it. That session carries on with its own next steps; any session id, links or plans above " \
+    "belong to it, and your own session id is not in that history."
+}
+
+# The start of a fork's prompt, which its kickoff follows: a fork gets no --append-system-prompt, so the report-back
+# text goes here.
+fork_head() {
+  fork_preamble "$1"
+  [ -z "${2:-}" ] || printf '\n\n%s' "$(report_protocol "$2")"
+  printf '\n\nYour task:\n'
+}

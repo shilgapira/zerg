@@ -2,6 +2,7 @@
 # Usage: desktop_compact.sh set --dir DIR [--autocompact auto|TOKENS]
 #        desktop_compact.sh restore --dir DIR
 #        desktop_compact.sh protocol --report-to SESSION   (prints the report-back text for the kickoff prompt)
+#        desktop_compact.sh protocol --report-to SESSION --fork NAME   (prints the start of a fork's prompt)
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -14,23 +15,28 @@ die() { echo "spawn: $*" >&2; exit 1; }
 
 cmd="${1:-}"
 [ $# -gt 0 ] && shift
-dir="" autocompact=auto report_to=""
+dir="" autocompact=auto report_to="" fork=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --dir | --autocompact | --report-to) [ $# -ge 2 ] || die "$1 needs a value" ;;
+    --dir | --autocompact | --report-to | --fork) [ $# -ge 2 ] || die "$1 needs a value" ;;
   esac
   case "$1" in
     --dir) dir="$2"; shift 2 ;;
     --autocompact) autocompact="$2"; shift 2 ;;
     --report-to) report_to="$2"; shift 2 ;;
+    --fork) fork="$2"; shift 2 ;;
     *) die "unknown argument: $1" ;;
   esac
 done
 
 if [ "$cmd" = protocol ]; then
   [ -n "$report_to" ] || die "--report-to is required"
-  report_protocol "$report_to"
-  echo
+  if [ -n "$fork" ]; then
+    fork_head "$fork" "$report_to"
+  else
+    report_protocol "$report_to"
+    echo
+  fi
   exit 0
 fi
 case "$cmd" in

@@ -94,6 +94,9 @@ Dc set --dir $d --autocompact 50k | Out-Null; Ok $script:code 1 '50k rejected'
 Ok @(Dc set --dir $d --autocompact 200)[0].StartsWith('autocompact 200000') $true '200 means 200k'
 Dc restore --dir $d | Out-Null
 Ok ((Dc protocol --report-to 'Orch').Substring(0, 60)) 'You are a worker session started by the Claude Code session ' 'protocol text'
+$forkHead = (Dc protocol --report-to 'Orch' --fork 'F') -join "`n"
+Ok $forkHead.Substring(0, 33) 'You are a new session named "F", ' 'fork text'
+Ok $forkHead.EndsWith("`n`nYour task:") $true 'fork text ends with the task line'
 
 "10. canonical path"
 $d = NewDir 't10'

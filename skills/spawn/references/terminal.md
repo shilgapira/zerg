@@ -13,6 +13,7 @@ kickoff prompt.
   [--model <sonnet|opus|haiku|fable or a full model name>] \
   [--effort <low|medium|high|xhigh|max>] \
   [--autocompact <auto|100k-1M, default auto; 200 means 200k>] \
+  [--fork] \
   [--dry-run]
 ```
 
@@ -38,9 +39,9 @@ When the calling skill gives its own rules for any of these, follow those.
    addresses workers by exact name. Suggested: `<Area>: <Task>`, with Area one short word shared
    by related sessions (e.g. `Billing: Invoice Export`). No control characters.
 2. **Prompt**: the prompt file is the whole brief (goal, context, constraints, done-criteria). The
-   worker sees nothing else of your conversation, so make it self-contained and use absolute
-   paths. Write it to your scratchpad, and delete it once `launch.sh` prints `launched:`, since the
-   launch keeps its own copy; a prompt file another tool wrote stays where it is.
+   worker sees nothing else of your conversation (a fork does; see Fork), so make it self-contained
+   and use absolute paths. Write it to your scratchpad, and delete it once `launch.sh` prints
+   `launched:`, since the launch keeps its own copy; a prompt file another tool wrote stays where it is.
 3. **Directory**: always pass `--dir`. The default is the shell's current directory at call time,
    which drifts. The folder must be one Claude Code already trusts (a project, not `~`), or the
    worker stops at the trust prompt and never starts.
@@ -54,9 +55,16 @@ When the calling skill gives its own rules for any of these, follow those.
 6. **Auto-compact**: pass `--autocompact` only when the user or the skill you follow gives a value.
 7. **Model and effort**: pass `--model` only when the user names a model ("a Sonnet session" -> `sonnet`), and
    `--effort` only when the user gives a level; otherwise the worker uses the user's defaults.
-8. **Verify**: neither `launched:` nor the panel means the worker is up. Wait for the check-in, or
+8. **Fork**: only when the user asks for a fork or a copy of this session. A fork starts
+   with this whole conversation, so its kickoff needs only the split: which task is the fork's, and
+   which work stays with you. Each of its turns costs about what one of yours does, since it carries
+   your whole context; a fresh session with a good brief is cheaper. Pass `--fork`; `--dir` can name
+   another folder, and `--model` and `--effort` work as for a fresh session. `launch.sh` puts a
+   preamble saying the session is the fork, plus the report-back text, ahead of the kickoff, so the
+   kickoff states just the task.
+9. **Verify**: neither `launched:` nor the panel means the worker is up. Wait for the check-in, or
    (without `--report-to`) call ListAgents after a few seconds and look for the exact name. If it
    is missing, tell the user which tab to look at; do not retry, since a retry opens a second tab.
    A `spawn:` error before any tab opened is safe to fix and rerun.
-9. **Working with it**: send follow-ups with SendMessage to the worker's name; its reports arrive
+10. **Working with it**: send follow-ups with SendMessage to the worker's name; its reports arrive
    as messages. It keeps running until someone exits it.

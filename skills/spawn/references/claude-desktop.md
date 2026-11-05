@@ -1,11 +1,9 @@
 # spawn in Claude Desktop
 
 When `CLAUDE_CODE_ENTRYPOINT` is `claude-desktop`, `launch.sh` refuses to run. Start the worker
-with Desktop's own tools instead, one launch at a time, and only on a turn the user started:
-Desktop refuses `start_session` on a turn another session's message started, and a relayed "the
-user says" does not count. If the user did not ask for this worker, ask them in chat first and
-launch on the turn where they agree; do not use `own_initiative`, whose card can start the worker
-long after the auto-compact setting below has been restored.
+with Desktop's own tools instead, one launch at a time. If the user did not ask for this worker,
+ask them in chat first and launch on the turn where they agree; do not use `own_initiative`, whose
+card can start the worker long after the auto-compact setting below has been restored.
 
 Load the tools first: ToolSearch `select:mcp__ccd_session__start_session,mcp__ccd_session_mgmt__detach_session,mcp__ccd_session_mgmt__list_events`.
 
@@ -26,8 +24,12 @@ exact canonical one (true case, uppercase drive letter, backslashes).
    `<helper> protocol --report-to "<your name>"`; `context` fresh with a `background` of at least 80
    characters; `cwd` = `<dir>`; `use_worktree` false; `permission_mode` auto (it cannot exceed your
    own mode, so omit it if you are not in auto or bypass); `model` and `effort` only as the Model
-   and effort convention below says. Its result says to end your turn and not wait; do steps 4 and
-   5 first.
+   and effort convention below says. For a fork (the Fork convention below): `context` fork and
+   `prompt` = the output of `<helper> protocol --report-to "<your name>" --fork "<worker name>"`
+   followed by the kickoff (it already says the session is the fork, so the kickoff states just the
+   task), with no `background`, `cwd`, `use_worktree`, `model` or `effort`, which
+   apply to fresh sessions only. Its result says to end your turn and not wait; do steps 4 and 5
+   first.
 4. `detach_session` on the new session (its id is in the `start_session` result), so it is a
    sibling: without this, every worker turn notifies and may wake you. Desktop refuses to detach
    when you run in a Desktop-made worktree; the worker then stays linked and keeps notifying you.
@@ -45,8 +47,8 @@ When the calling skill gives its own rules for any of these, follow those.
    addresses workers by exact name. Suggested: `<Area>: <Task>`, with Area one short word shared
    by related sessions (e.g. `Billing: Invoice Export`). No control characters.
 2. **Prompt**: the kickoff is the whole brief (goal, context, constraints, done-criteria). The
-   worker sees nothing else of your conversation, so make it self-contained and use absolute
-   paths. It goes inline in `start_session`, followed by the report-back text, so a long
+   worker sees nothing else of your conversation (a fork does; see Fork), so make it self-contained
+   and use absolute paths. It goes inline in `start_session`, with the report-back text, so a long
    compaction can lose both.
 3. **Directory**: `<dir>` as above. If Desktop does not trust it yet, `start_session` waits while
    the user answers a "Trust this workspace" dialog; Cancel returns an error and starts nothing. If
@@ -64,11 +66,22 @@ When the calling skill gives its own rules for any of these, follow those.
    `effort` only when the user gives a level; otherwise the worker uses the user's defaults. Pass neither
    above your own, which Desktop does not take; when the user asks for a higher one, start the worker
    without it and tell them why.
-8. **Verify**: `start_session` returning means only that the session was created. Wait for the
+8. **Fork**: only when the user asks for a fork or a copy of this session. A fork starts
+   with this whole conversation, so its kickoff needs only the split: which task is the fork's, and
+   which work stays with you. Each of its turns costs about what one of yours does, since it carries
+   your whole context; a fresh session with a good brief is cheaper. A fork works in your folder and
+   on your model; when the user wants it elsewhere or on another model, say so and offer a fresh
+   session there instead. From a Desktop-made worktree it starts from your branch tip without
+   uncommitted edits, so commit first.
+9. **Verify**: `start_session` returning means only that the session was created. Wait for the
    check-in, or confirm with `list_events` (it works after detaching too). If neither shows the
    worker running, check the session before starting another; do not retry, since a retry creates
-   a second session. A `start_session` error started nothing and is safe to fix and rerun.
-9. **Working with it**: send follow-ups with SendMessage to the worker's title (or its `local_`
+   a second session. A `start_session` error started nothing and is safe to fix and rerun. When
+   Desktop refuses it for the turn (one an automated event, such as a background task finishing, or
+   another session's message started) or auto mode denies it, tell the user, and launch again from
+   step 2 on the turn where they confirm it in chat. Other launches planned for a refused turn
+   would be refused too, so ask once for all of them.
+10. **Working with it**: send follow-ups with SendMessage to the worker's title (or its `local_`
    id); its reports arrive as messages. It keeps running until the user archives it. Its reports go
    to the name you passed to `--report-to`, so if your own session is renamed later, tell the
    worker the new name.

@@ -88,6 +88,8 @@ ok "$([ -e "$d/.claude" ] && echo exists || echo none)" none "nothing created fo
 "$dc" set --dir "$d" --autocompact 50k >/dev/null 2>&1; ok "$?" 1 "50k rejected"
 ok "$("$dc" protocol --report-to 'Orch' | cut -c1-60)" "You are a worker session started by the Claude Code session " \
   "protocol text"
+ok "$("$dc" protocol --report-to 'Orch' --fork 'F' | head -c 33)" 'You are a new session named "F", ' "fork text"
+ok "$("$dc" protocol --report-to 'Orch' --fork 'F' | tail -n 1)" 'Your task:' "fork text ends with the task line"
 
 statedir() { echo "${TMPDIR%/}/claude-spawn/compact-$(printf '%s' "$1" | shasum -a 256 | cut -c1-16)"; }
 

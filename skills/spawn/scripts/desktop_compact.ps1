@@ -3,6 +3,7 @@
 #   restore --dir DIR
 #   path --dir DIR                 (prints the folder's exact canonical path, the only cwd start_session accepts)
 #   protocol --report-to SESSION   (prints the report-back text for the kickoff prompt)
+#   protocol --report-to SESSION --fork NAME   (prints the start of a fork's prompt)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
 
@@ -82,8 +83,16 @@ function Json-Key([string]$file, [string]$value = $null) {
   return $previous
 }
 
+function Get-ForkHead([string]$name, [string]$reportTo) {
+  return "You are a new session named `"$name`", forked from the session whose conversation is above: that " +
+    "conversation is a copy of its history. The call that launched you succeeded, though it may show as " +
+    "interrupted or unfinished; do not repeat it. That session carries on with its own next steps; any session " +
+    "id, links or plans above belong to it, and your own session id is not in that history.`n`n" +
+    (Get-ReportProtocol $reportTo) + "`n`nYour task:"
+}
+
 $cmd = if ($args.Count -gt 0) { [string]$args[0] } else { '' }
-$dir = ''; $autocompact = 'auto'; $reportTo = ''; $after = 0
+$dir = ''; $autocompact = 'auto'; $reportTo = ''; $fork = ''; $after = 0
 for ($i = 1; $i -lt $args.Count; $i += 2) {
   $flag = [string]$args[$i]
   if ($i + 1 -ge $args.Count) { Fail "$flag needs a value" }
@@ -92,6 +101,7 @@ for ($i = 1; $i -lt $args.Count; $i += 2) {
     '--dir' { $dir = $val }
     '--autocompact' { $autocompact = $val }
     '--report-to' { $reportTo = $val }
+    '--fork' { $fork = $val }
     '--after' { $after = [int]$val }
     default { Fail "unknown argument: $flag" }
   }
@@ -99,7 +109,7 @@ for ($i = 1; $i -lt $args.Count; $i += 2) {
 
 if ($cmd -eq 'protocol') {
   if ($reportTo -eq '') { Fail '--report-to is required' }
-  Get-ReportProtocol $reportTo
+  if ($fork -ne '') { Get-ForkHead $fork $reportTo } else { Get-ReportProtocol $reportTo }
   exit 0
 }
 if (@('set', 'restore', 'path') -notcontains $cmd) {

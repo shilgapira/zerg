@@ -13,7 +13,7 @@ changes. They talk through a file mailbox. The repo is both the plugin and a one
 ```bash
 claude plugin validate .                   # manifests, skills
 tests/flow.sh <new empty dir>              # the scripts end to end, through bin/zerg, in a scratch repo
-cd skills/spawn && make check test dry-run # the launcher's own checks (bash -n, osacompile, desktop_compact tests)
+cd skills/spawn && make check test dry-run # the launcher's own checks (bash -n, osacompile) and tests
 ```
 
 `tests/flow.sh` is the regression test for `scripts/`. Run it after any script change and read its output: it
@@ -39,15 +39,16 @@ only when `version` in `.claude-plugin/plugin.json` changes, so bump it with any
 - `skills/setup/SKILL.md`: `/zerg:setup` (user-only), the bootstrap that sets a repo up for a team.
 - `skills/spawn/`: `/zerg:spawn`, which opens a named session in a new terminal tab or Claude Desktop. It has its own
   `CLAUDE.md`, `Makefile` and tests; read those before changing it. It must run on a stock Mac with no Python (bash,
-  AppleScript and JXA only), unlike `scripts/`.
-- `skills/tunnel/SKILL.md`: `/zerg:tunnel`, a channel from the boss to an agent session on another computer.
+  AppleScript and JXA only), unlike `scripts/`, and on Windows from Git Bash with PowerShell (Windows Terminal or
+  Claude Desktop).
+- `skills/tunnel/SKILL.md`: `/zerg:tunnel` (user-only), a channel from the boss to an agent session on another computer.
   `scripts/tunnel.py` is both its server (on the boss's computer) and its client: the other computer downloads that
   same file, so its client half must run there alone, without `mail.py` or a project.
 - `references/`: what each role reads at its first start (`boss.md`, `reviewer.md`, `merges.md`, `mailbox.md`,
   `resources.md`), and `layout.md`, the project layout and what the workflow relies on from Claude Code.
-- `scripts/`: `task.py` (locks, checks, squash, prepare, merge, open), `mail.py` (the mailbox and its waiter),
-  `usage.py` (plan usage, macOS only), `init.py` (writes `templates/project/` into a project), `tunnel.py`. Python
-  3.9+ standard library only.
+- `scripts/`: `task.py` (run, slots, usertest, todos, squash, check, prepare, merge, journal, open, audit, and the
+  tasks a project's config defines), `mail.py` (the mailbox and its waiter), `usage.py` (plan usage, macOS only),
+  `init.py` (writes `templates/project/` into a project), `tunnel.py`. Python 3.9+ standard library only.
 - `bin/zerg`: the command sessions run (`zerg task|mail|usage|init|tunnel`). It is on the Bash tool's PATH while the
   plugin is enabled, and finds Python as `py -3`, `python3`, then `python`, skipping the Windows Store placeholders.
 - `templates/`: the project files `init.py` writes, plus the state file and todo/note/plan templates.

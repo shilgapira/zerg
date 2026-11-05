@@ -12,7 +12,7 @@ function Native-Arg([string]$value) {
   return $value
 }
 $name = Read-Job 'name.txt'; $dir = Read-Job 'dir.txt'; $mode = Read-Job 'mode.txt'
-$model = Read-Job 'model.txt'; $effort = Read-Job 'effort.txt'
+$model = Read-Job 'model.txt'; $effort = Read-Job 'effort.txt'; $resume = Read-Job 'resume.txt'
 $autocompact = Read-Job 'autocompact.txt'; $system = Read-Job 'system.txt'; $prompt = Read-Job 'prompt.txt'
 Remove-Item -LiteralPath $Job -Recurse -Force -ErrorAction SilentlyContinue
 Clear-Host
@@ -22,7 +22,8 @@ Write-Host 'New agent session:'
 Write-Host "$esc[1m$name$esc[0m"
 Write-Host ''
 # Set by a terminal first started inside a Claude session; a worker with them is a child, unreachable by name.
-foreach ($var in 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDECODE', 'CLAUDE_CODE_SSE_PORT') {
+foreach ($var in 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDECODE', 'CLAUDE_CODE_SSE_PORT',
+  'CLAUDE_CODE_SESSION_ID') {
   Remove-Item -LiteralPath "Env:$var" -ErrorAction SilentlyContinue
 }
 Set-Location -LiteralPath $dir
@@ -32,7 +33,9 @@ if (-not $claude) {
   return
 }
 $legacyPassing = -not ($PSVersionTable.PSVersion -ge [version]'7.3' -and $PSNativeCommandArgumentPassing -ne 'Legacy')
-$arguments = @('-n', (Native-Arg $name), '--permission-mode', $mode)
+$arguments = @('-n', (Native-Arg $name))
+if ($resume) { $arguments += @('--resume', $resume, '--fork-session') }
+$arguments += @('--permission-mode', $mode)
 if ($model) { $arguments += @('--model', $model) }
 if ($effort) { $arguments += @('--effort', $effort) }
 if ($autocompact) { $arguments += @('--autocompact', $autocompact) }

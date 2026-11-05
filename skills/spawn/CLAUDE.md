@@ -48,16 +48,18 @@ rejected up front), `cd`s, and runs `claude -n <name> --permission-mode <mode>` 
 `--autocompact` when given; the model is validated as one token not starting with `-`) with the prompt embedded as
 a quoted heredoc. The mode defaults to `auto`, since workers run unattended. With `--report-to`,
 the report-back protocol goes in `--append-system-prompt` rather than the kickoff, because the system prompt
-survives compaction. `--autocompact` defaults to `auto`, which passes no flag so the user's settings apply; a value
-is validated and normalized (to a plain token count) before any tab opens, using the same rule as the CLI. The new
-tab's interactive shell sources the launcher (`. launcher`) rather than executing it, because `claude` may be a
-shell function. `launch.sh` then sources `scripts/terminals/<terminal>.sh` under `set -euo pipefail`, which must
+survives compaction. `--fork` is the exception: it adds `--resume <CLAUDE_CODE_SESSION_ID> --fork-session`, which
+drops `--append-system-prompt`, so the prompt starts with `fork_head` (the fork preamble and the report-back text)
+and a long compaction can lose it, as on Desktop. The launcher unsets `CLAUDE_CODE_SESSION_ID`, so a later `--fork`
+from that tab never names the caller. `--autocompact` defaults to `auto`, which passes no flag so the user's settings
+apply; a value is validated and normalized (to a plain token count) before any tab opens, using the same rule as the
+CLI. The new tab's interactive shell sources the launcher (`. launcher`) rather than executing it, because `claude` may
+be a shell function. `launch.sh` then sources `scripts/terminals/<terminal>.sh` under `set -euo pipefail`, which must
 define `open_tab`, reading `name`, `dir`, `caller_tty`, `tab_command` (unset on Windows), `launcher`, `here` and
-`launcher_dir` and returning non-zero on failure. `scripts/lib/shield.sh`
-is sourced first and gives terminal scripts the panel lifecycle (`shield_start`, `shield_refocus`,
-`shield_launching`, `shield_running`, `shield_restoring`, `shield_abort`, `shield_finish`) plus `front_app`,
-`activate_app`, `window_bounds_by_order` and `wait_for`; use it for any terminal that comes to the front when it
-opens a tab.
+`launcher_dir` and returning non-zero on failure. `scripts/lib/shield.sh` is sourced first and gives terminal scripts
+the panel lifecycle (`shield_start`, `shield_refocus`, `shield_launching`, `shield_running`, `shield_restoring`,
+`shield_abort`, `shield_finish`) plus `front_app`, `activate_app`, `window_bounds_by_order` and `wait_for`; use it for
+any terminal that comes to the front when it opens a tab.
 
 Adding a terminal means one new `scripts/terminals/<name>.sh` plus one `case` line in `launch.sh`. Every launch
 leaves the user where they were: the tab the caller's window showed, their selected tab and their frontmost app,
@@ -104,7 +106,7 @@ the tab with the caller's profile (another profile's startup command would other
 back to the default profile if that fails, and reselects the tab the window showed before.
 
 `scripts/lib/worker.sh` holds what terminal and Desktop launches share: `normalize_autocompact` (the CLI's
-`--autocompact` rule) and `report_protocol` (the report-back text).
+`--autocompact` rule), `report_protocol` (the report-back text) and `fork_head` (the start of a fork's prompt).
 
 ## Claude Desktop
 
@@ -130,6 +132,17 @@ Facts established with a probe session in Desktop:
   `start_session` returns), and never re-read it. The folder's `.claude/settings.local.json` overrides
   `~/.claude/settings.json`; the env var, `--autocompact` and `--settings` override both but cannot be passed.
   Slash commands sent by SendMessage arrive as plain text.
+- Desktop refuses `start_session` on a turn the user's own words did not start, before any permission check:
+  "Start sessions only on the user's own words to you here; this turn runs an automated event, another session's
+  message, or the task another session gave you. Propose the session instead (initiation "own_initiative"), or
+  start it once the user asks you here." A background task finishing counts as an automated event. Separately,
+  auto mode's classifier can deny it on a user's turn; a "yes, start it" from the user then goes through.
+- `context: "fork"` gives the new session the caller's whole conversation plus `prompt`; `background` is ignored
+  and `cwd`, `model`, `effort` and `use_worktree` don't apply. From a plain checkout the fork shares the caller's
+  folder; from a worktree it gets a fresh one cut from the caller's branch tip. `detach_session` works on a fork
+  Claude started. Desktop adds a "started from another session" note to the fork's first message, but the copied
+  history ends mid-launch, and one fork took the caller's session id and later steps for its own, hence
+  `fork_head`.
 
 `scripts/desktop_compact.sh` uses that: `set` merges `autoCompactWindow` into the folder's
 `.claude/settings.local.json` (JXA JSON merge; created if absent) and starts a detached watchdog (`/bin/bash`);
@@ -161,19 +174,19 @@ corner and leaves the window shadow behind.
 
 On Windows, Claude Desktop uses `scripts/desktop_compact.ps1`, which is the Windows PowerShell 5.1 port of
 `desktop_compact.sh` (same commands, state layout and protocol text, plus `path`, which prints a folder's canonical
-spelling for `start_session`). Keep the two in sync, including `normalize_autocompact` and `report_protocol` in
-`lib/worker.sh`. `make check` cannot parse PowerShell here, so test changes on Windows with
+spelling for `start_session`). Keep the two in sync, including `normalize_autocompact`, `report_protocol` and
+`fork_head` in `lib/worker.sh`. `make check` cannot parse PowerShell here, so test changes on Windows with
 `powershell -NoProfile -ExecutionPolicy Bypass -File tests\desktop_compact_test.ps1`.
 
 The CLI in Windows Terminal goes through `launch.sh` in Git Bash: instead of a bash launcher it writes a job folder (one
-file per value: name, dir, mode, model, effort, autocompact, system, prompt) and opens a tab running
-`lib/wt_launcher.ps1`, which reads and deletes the job and starts `claude` with each value as one argument. The tab
-script refuses `;` in its paths (`wt.exe` splits on it even inside quotes; the title escapes it as `;`) and checks first
-that `claude` resolves in the target shell with the user's profile. `launch.sh` caps the job at 30000 bytes, under the
-32767-character Windows command line. Windows PowerShell 5.1 and pwsh before 7.3 pass native arguments the legacy way,
-so the launcher escapes embedded quotes and the trailing backslashes of arguments with spaces itself; tested byte-exact
-under 5.1 and 7.4 with quotes, `$`, `%`, `;`, `&`, backticks, backslashes and non-ASCII. Tab placement is `wt -w 0`: the
-most recently focused window, not necessarily the caller's (see below).
+file per value: name, dir, mode, model, effort, autocompact, system, prompt, and resume for a fork) and opens a tab
+running `lib/wt_launcher.ps1`, which reads and deletes the job and starts `claude` with each value as one argument. The
+tab script refuses `;` in its paths (`wt.exe` splits on it even inside quotes; the title escapes it as `;`) and checks
+first that `claude` resolves in the target shell with the user's profile. `launch.sh` caps the job at 30000 bytes, under
+the 32767-character Windows command line. Windows PowerShell 5.1 and pwsh before 7.3 pass native arguments the legacy
+way, so the launcher escapes embedded quotes and the trailing backslashes of arguments with spaces itself; tested
+byte-exact under 5.1 and 7.4 with quotes, `$`, `%`, `;`, `&`, backticks, backslashes and non-ASCII. Tab placement is `wt
+-w 0`: the most recently focused window, not necessarily the caller's (see below).
 
 Facts from verification sessions on Windows 11 (Claude Desktop 2.42304.2, bundled CLI 2.1.299):
 - Claude Desktop behaves as on the Mac: `start_session`, `detach_session`, `list_events` and the parameters match;
@@ -207,7 +220,12 @@ Facts from verification sessions on Windows 11 (Claude Desktop 2.42304.2, bundle
 - A CLI worker in auto mode refuses to run `wt.exe` when another session asks it to, so a caller must launch
   workers itself, on its own user's request.
 - Claude Desktop does not put `claude` on PATH; a Windows Terminal tab only has it after a native CLI install
-  (`~\.local\bin`). A tab whose PowerShell cannot find `claude` would sit at an error, hence the pre-check.
+  (`~\.local\bin`). A tab whose PowerShell cannot find `claude` would sit at an error, hence the pre-check. The
+  `%APPDATA%` path to the bundled `claude.exe` that Desktop's own shells see does not exist for a tab (the MSIX
+  bullet above), so putting it on PATH does not help. To test on a computer with only Desktop, put a hard link to
+  the real bundled `claude.exe` in `~\.local\bin` (worked, 2026-11). A `claude.cmd` shim instead runs through
+  cmd.exe, which cuts `%*` at the first line break or double quote: the worker starts with a truncated prompt and
+  no error.
 - The quote escaping applies whatever `claude` resolves to: npm's `claude.ps1` shim or a profile function gets its
   arguments unparsed but then calls a native program itself, under the same legacy passing. Limiting the escaping
   to a native `claude.exe` broke all 12 shim and function cases under 5.1.
