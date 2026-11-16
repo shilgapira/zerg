@@ -47,7 +47,7 @@ only when `version` in `.claude-plugin/plugin.json` changes, so bump it with any
 - `references/`: what each role reads at its first start (`boss.md`, `reviewer.md`, `merges.md`, `mailbox.md`,
   `resources.md`), and `layout.md`, the project layout and what the workflow relies on from Claude Code.
 - `scripts/`: `task.py` (run, slots, usertest, todos, squash, check, prepare, merge, journal, open, audit, and the
-  tasks a project's config defines), `mail.py` (the mailbox and its waiter), `usage.py` (plan usage, macOS only),
+  tasks a project's config defines), `mail.py` (the mailbox and its waiter), `usage.py` (plan usage),
   `init.py` (writes `templates/project/` into a project), `tunnel.py`. Python 3.9+ standard library only.
 - `bin/zerg`: the command sessions run (`zerg task|mail|usage|init|tunnel`). It is on the Bash tool's PATH while the
   plugin is enabled, and finds Python as `py -3`, `python3`, then `python`, skipping the Windows Store placeholders.

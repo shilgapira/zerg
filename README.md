@@ -84,4 +84,4 @@ setup reads the code first, and asks you only about what it can't tell from it.
 
 - Zerg currently only supports Claude Code and Claude Desktop as the primary agent harness.
 - In some running environments the boss session might need to ask you to open new sessions yourself.
-- Automatic usage monitoring only works on macOS for now.
+- Automatic usage monitoring is tested on macOS and Windows.

@@ -6,8 +6,9 @@
     usage.py --stop-at 90 exit 2 when either figure is at or over 90%; without it, in a zerg project, the stop is
                           "usage_stop" in etc/zerg/config.json (default 90)
 
-macOS only: it reads Claude Code's OAuth token from the Keychain (never printing it) and asks the usage endpoint that
-Claude Code's /usage uses. That endpoint is undocumented, so every failure says what broke.
+It reads Claude Code's OAuth token (never printing it): on macOS from the Keychain, elsewhere from .credentials.json
+in Claude Code's config folder (CLAUDE_CONFIG_DIR or ~/.claude). Tested on macOS and Windows. It asks the usage
+endpoint that Claude Code's /usage uses. That endpoint is undocumented, so every failure says what broke.
 """
 
 from __future__ import annotations
@@ -33,9 +34,23 @@ def fail(why: str) -> NoReturn:
     sys.exit(f"usage: {why}")
 
 
+def access_token(raw: str, source: str) -> str:
+    try:
+        return json.loads(raw)["claudeAiOauth"]["accessToken"]
+    except (ValueError, KeyError, TypeError):
+        fail(f"{source} no longer has claudeAiOauth.accessToken: Claude Code changed how it stores the token")
+
+
 def token() -> str:
     if sys.platform != "darwin":
-        fail("only macOS is supported (the token is read from the Keychain); check /usage in Claude Code instead")
+        path = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / ".credentials.json"
+        try:
+            raw = path.read_text(encoding="utf-8-sig")
+        except FileNotFoundError:
+            fail(f"no {path} (is Claude Code logged in with a claude.ai account?)")
+        except OSError as e:
+            fail(f"could not read {path}: {e}")
+        return access_token(raw, str(path))
     # with CLAUDE_CONFIG_DIR set, Claude Code keeps the token under a name suffixed with a hash of that folder
     services = [KEYCHAIN_SERVICE]
     if config_dir := os.environ.get("CLAUDE_CONFIG_DIR"):
@@ -51,10 +66,7 @@ def token() -> str:
     else:
         fail(f"no readable Keychain entry {' or '.join(map(repr, services))} (is Claude Code logged in with a "
              f"claude.ai account? security said: {raw.stderr.strip() or raw.returncode})")
-    try:
-        return json.loads(raw.stdout)["claudeAiOauth"]["accessToken"]
-    except (ValueError, KeyError, TypeError):
-        fail("the Keychain entry no longer has claudeAiOauth.accessToken: Claude Code changed how it stores the token")
+    return access_token(raw.stdout, "the Keychain entry")
 
 
 def fetch() -> dict:
