@@ -213,10 +213,12 @@ Facts from verification sessions on Windows 11 (Claude Desktop 2.42304.2, bundle
   `GetParent(GetConsoleWindow())`, and `SetForegroundWindow` on it before `wt -w 0` put the tab in the caller's
   window (worked once). Unknown: whether claude.exe's tool shells share the tab's console (if not,
   `GetConsoleWindow` will not find the tab), and how reliably Windows allows the foreground switch.
-- Desktop is a Store (MSIX) app: inside its process tree `%APPDATA%\Claude` is virtualized, so its bundled
-  `claude.exe` lives at `%LOCALAPPDATA%\Packages\Claude_<id>\LocalCache\Roaming\Claude\claude-code\<ver>\...` for
-  any other process, such as a Windows Terminal tab. A Windows Terminal first started from a Claude session passes
-  `CLAUDE_CODE_CHILD_SESSION` and friends to its tabs (the launcher must clear them, as `launch.sh` does).
+- Desktop is installed as an MSIX package, also from the official installer: inside its process tree
+  `%APPDATA%\Claude` is virtualized, so its bundled `claude.exe` lives at
+  `%LOCALAPPDATA%\Packages\Claude_<id>\LocalCache\Roaming\Claude\claude-code\<ver>\...` for any other process,
+  such as a Windows Terminal tab. Its user data now lives in `%LOCALAPPDATA%\Claude-Data\<name>\`. A Windows
+  Terminal first started from a Claude session passes `CLAUDE_CODE_CHILD_SESSION` and friends to its tabs (the
+  launcher must clear them, as `launch.sh` does).
 - A CLI worker in auto mode refuses to run `wt.exe` when another session asks it to, so a caller must launch
   workers itself, on its own user's request.
 - Claude Desktop does not put `claude` on PATH; a Windows Terminal tab only has it after a native CLI install

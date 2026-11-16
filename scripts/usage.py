@@ -6,9 +6,11 @@
     usage.py --stop-at 90 exit 2 when either figure is at or over 90%; without it, in a zerg project, the stop is
                           "usage_stop" in etc/zerg/config.json (default 90)
 
-It reads Claude Code's OAuth token (never printing it): on macOS from the Keychain, elsewhere from .credentials.json
-in Claude Code's config folder (CLAUDE_CONFIG_DIR or ~/.claude). Tested on macOS and Windows. It asks the usage
-endpoint that Claude Code's /usage uses. That endpoint is undocumented, so every failure says what broke.
+It reads an OAuth token (never printing it): on macOS Claude Code's, from the Keychain. On Windows Claude Code's from
+.credentials.json in its config folder (CLAUDE_CONFIG_DIR or ~/.claude) while it is still valid, otherwise Claude
+Desktop's own login, which needs PowerShell 7 (pwsh); elsewhere Claude Code's from .credentials.json. Tested on macOS
+and Windows. It asks the usage endpoint that Claude Code's /usage uses. That endpoint and Desktop's login format are
+undocumented, so every failure says what broke.
 """
 
 from __future__ import annotations
@@ -41,7 +43,65 @@ def access_token(raw: str, source: str) -> str:
         fail(f"{source} no longer has claudeAiOauth.accessToken: Claude Code changed how it stores the token")
 
 
+# Claude Desktop on Windows keeps its own login in config.json, encrypted with Chromium's safeStorage (an AES-GCM key
+# that DPAPI protects in "Local State"). Only this Windows user can decrypt it; the token goes to stdout, never shown.
+DESKTOP_TOKEN_PS = r"""
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Security
+$dir = $env:USAGE_DESKTOP_DIR
+$ek = [Convert]::FromBase64String((Get-Content (Join-Path $dir 'Local State') -Raw | ConvertFrom-Json).os_crypt.encrypted_key)
+$key = [System.Security.Cryptography.ProtectedData]::Unprotect($ek[5..($ek.Length-1)], $null, 'CurrentUser')
+$blob = [Convert]::FromBase64String((Get-Content (Join-Path $dir 'config.json') -Raw | ConvertFrom-Json).'oauth:tokenCacheV2')
+$pt = New-Object byte[] ($blob.Length - 31)
+[System.Security.Cryptography.AesGcm]::new([byte[]]$key, 16).Decrypt([byte[]]$blob[3..14], [byte[]]$blob[15..($blob.Length-17)], [byte[]]$blob[($blob.Length-16)..($blob.Length-1)], $pt)
+$cache = [Text.Encoding]::UTF8.GetString($pt) | ConvertFrom-Json
+$now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+$best = $cache.PSObject.Properties | Where-Object { $_.Name -like '*:claude_code' -and $_.Value.expiresAt -gt $now } |
+  Sort-Object { $_.Value.expiresAt } -Descending | Select-Object -First 1
+if (-not $best) { exit 3 }
+[Console]::Out.Write($best.Value.token)
+"""
+
+
+def desktop_dirs() -> list[Path]:
+    local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    roaming = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+    found = [*local.glob("Claude-Data/*"), roaming / "Claude",
+             *local.glob("Packages/Claude_*/LocalCache/Roaming/Claude")]
+    return [d for d in found if (d / "config.json").is_file() and (d / "Local State").is_file()]
+
+
+def desktop_token() -> str | None:
+    for folder in desktop_dirs():
+        try:
+            run = subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-Command", DESKTOP_TOKEN_PS],
+                                 capture_output=True, text=True, timeout=30,
+                                 env={**os.environ, "USAGE_DESKTOP_DIR": str(folder)})
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if not run.returncode and run.stdout.strip():
+            return run.stdout.strip()
+    return None
+
+
+def file_token(path: Path) -> str | None:
+    try:
+        oauth = json.loads(path.read_text(encoding="utf-8-sig"))["claudeAiOauth"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    expires = oauth.get("expiresAt")
+    if isinstance(expires, (int, float)) and expires < datetime.datetime.now().timestamp() * 1000:
+        return None
+    return oauth.get("accessToken")
+
+
 def token() -> str:
+    if sys.platform == "win32":
+        # the CLI's file goes stale while only the desktop app is used, so take whichever login is still valid
+        path = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / ".credentials.json"
+        if found := file_token(path) or desktop_token():
+            return found
+        fail(f"no valid login: {path} is missing or expired, and Claude Desktop's could not be read (needs pwsh 7)")
     if sys.platform != "darwin":
         path = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / ".credentials.json"
         try:
