@@ -21,15 +21,16 @@ exact canonical one (true case, uppercase drive letter, backslashes).
    folder that window and undoes itself after 60 seconds.
 3. `start_session` with: `initiation` `user_asked`; `title` = the worker name (it becomes the
    ListAgents and SendMessage name); `prompt` = the kickoff followed by the output of
-   `<helper> protocol --report-to "<your name>"`; `context` fresh with a `background` of at least 80
-   characters; `cwd` = `<dir>`; `use_worktree` false; `permission_mode` auto (it cannot exceed your
-   own mode, so omit it if you are not in auto or bypass); `model` and `effort` only as the Model
-   and effort convention below says. For a fork (the Fork convention below): `context` fork and
-   `prompt` = the output of `<helper> protocol --report-to "<your name>" --fork "<worker name>"`
-   followed by the kickoff (it already says the session is the fork, so the kickoff states just the
-   task), with no `background`, `cwd`, `use_worktree`, `model` or `effort`, which
-   apply to fresh sessions only. Its result says to end your turn and not wait; do steps 4 and 5
-   first.
+   `<helper> protocol --report-to "<your name>"` (the kickoff alone without a check-in); `context`
+   fresh with a `background` of at least 80 characters; `cwd` = `<dir>`; `use_worktree` false;
+   `permission_mode` auto (it cannot exceed your own mode, so omit it if you are not in auto or
+   bypass); `model` and `effort` only as the Model and effort convention below says. For a fork (the
+   Fork convention below): `context` fork and `prompt` = the output of
+   `<helper> protocol --report-to "<your name>" --fork "<worker name>"` (without `--report-to` when
+   there is no check-in) followed by the kickoff (it already says the session is the fork, so the
+   kickoff states just the task), with no `background`, `cwd`, `use_worktree`, `model` or `effort`,
+   which apply to fresh sessions only. Its result says to end your turn and not wait; do steps 4 and
+   5 first.
 4. `detach_session` on the new session (its id is in the `start_session` result), so it is a
    sibling: without this, every worker turn notifies and may wake you. Desktop refuses to detach
    when you run in a Desktop-made worktree; the worker then stays linked and keeps notifying you.
@@ -53,11 +54,14 @@ When the calling skill gives its own rules for any of these, follow those.
 3. **Directory**: `<dir>` as above. If Desktop does not trust it yet, `start_session` waits while
    the user answers a "Trust this workspace" dialog; Cancel returns an error and starts nothing. If
    the answer takes over 60 seconds, the worker starts with the folder's normal auto-compact window.
-4. **Check-in**: pass `--report-to` to `<helper> protocol` with your own name: the `<name>` in
+4. **Check-in**: when you need the worker's result (a review, work your next steps depend on, or
+   when unsure), pass `--report-to` to `<helper> protocol` with your own name: the `<name>` in
    ListAgents' first line ("This session is <name> [ref] ..."). With its output in the prompt, the
    worker messages you when it starts, when it is done or blocked, and after each compaction; the
    kickoff need not ask for this. Without a name of your own, ask the user to name this session
-   first.
+   first. Leave it out when the user asks for a detached or independent session, or hands off work
+   unrelated to yours, such as a bug noticed along the way: the worker then runs on its own, and you
+   are done once it is up.
 5. **Permission mode**: keep `auto`, since workers run unattended; use another mode only when the
    user asks. For a planning-only task, stay in `auto` and tell the worker in the kickoff to only
    plan and change nothing.

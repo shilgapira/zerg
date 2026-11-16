@@ -45,10 +45,13 @@ When the calling skill gives its own rules for any of these, follow those.
 3. **Directory**: always pass `--dir`. The default is the shell's current directory at call time,
    which drifts. The folder must be one Claude Code already trusts (a project, not `~`), or the
    worker stops at the trust prompt and never starts.
-4. **Check-in**: pass `--report-to` with your own name: the `<name>` in ListAgents' first line
+4. **Check-in**: when you need the worker's result (a review, work your next steps depend on, or
+   when unsure), pass `--report-to` with your own name: the `<name>` in ListAgents' first line
    ("This session is <name> [ref] ..."). The worker then messages you when it starts, when it is
    done or blocked, and after each compaction; the kickoff need not ask for this. Without a name of
-   your own, ask the user to name this session first.
+   your own, ask the user to name this session first. Leave it out when the user asks for a detached
+   or independent session, or hands off work unrelated to yours, such as a bug noticed along the
+   way: the worker then runs on its own, and you are done once it is up.
 5. **Permission mode**: keep `auto`, since workers run unattended; use another mode only when the
    user asks. For a planning-only task, stay in `auto` and tell the worker in the kickoff to only
    plan and change nothing.

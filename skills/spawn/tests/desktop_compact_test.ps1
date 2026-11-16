@@ -97,6 +97,9 @@ Ok ((Dc protocol --report-to 'Orch').Substring(0, 60)) 'You are a worker session
 $forkHead = (Dc protocol --report-to 'Orch' --fork 'F') -join "`n"
 Ok $forkHead.Substring(0, 33) 'You are a new session named "F", ' 'fork text'
 Ok $forkHead.EndsWith("`n`nYour task:") $true 'fork text ends with the task line'
+$forkAlone = (Dc protocol --fork 'F') -join "`n"
+Ok $forkAlone.Contains('worker session started by') $false 'fork text without --report-to'
+Ok $forkAlone.EndsWith("history.`n`nYour task:") $true 'fork text without --report-to ends with the task line'
 
 "10. canonical path"
 $d = NewDir 't10'

@@ -3,7 +3,7 @@
 #   restore --dir DIR
 #   path --dir DIR                 (prints the folder's exact canonical path, the only cwd start_session accepts)
 #   protocol --report-to SESSION   (prints the report-back text for the kickoff prompt)
-#   protocol --report-to SESSION --fork NAME   (prints the start of a fork's prompt)
+#   protocol [--report-to SESSION] --fork NAME   (prints the start of a fork's prompt)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
 
@@ -88,7 +88,7 @@ function Get-ForkHead([string]$name, [string]$reportTo) {
     "conversation is a copy of its history. The call that launched you succeeded, though it may show as " +
     "interrupted or unfinished; do not repeat it. That session carries on with its own next steps; any session " +
     "id, links or plans above belong to it, and your own session id is not in that history.`n`n" +
-    (Get-ReportProtocol $reportTo) + "`n`nYour task:"
+    $(if ($reportTo) { (Get-ReportProtocol $reportTo) + "`n`n" } else { '' }) + "Your task:"
 }
 
 $cmd = if ($args.Count -gt 0) { [string]$args[0] } else { '' }
@@ -108,7 +108,7 @@ for ($i = 1; $i -lt $args.Count; $i += 2) {
 }
 
 if ($cmd -eq 'protocol') {
-  if ($reportTo -eq '') { Fail '--report-to is required' }
+  if ($reportTo -eq '' -and $fork -eq '') { Fail '--report-to is required' }
   if ($fork -ne '') { Get-ForkHead $fork $reportTo } else { Get-ReportProtocol $reportTo }
   exit 0
 }

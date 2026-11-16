@@ -90,6 +90,8 @@ ok "$("$dc" protocol --report-to 'Orch' | cut -c1-60)" "You are a worker session
   "protocol text"
 ok "$("$dc" protocol --report-to 'Orch' --fork 'F' | head -c 33)" 'You are a new session named "F", ' "fork text"
 ok "$("$dc" protocol --report-to 'Orch' --fork 'F' | tail -n 1)" 'Your task:' "fork text ends with the task line"
+ok "$("$dc" protocol --fork 'F' | grep -c 'worker session started by')" 0 "fork text without --report-to"
+ok "$("$dc" protocol --fork 'F' | tail -n 1)" 'Your task:' "fork text without --report-to ends with the task line"
 
 statedir() { echo "${TMPDIR%/}/claude-spawn/compact-$(printf '%s' "$1" | shasum -a 256 | cut -c1-16)"; }
 

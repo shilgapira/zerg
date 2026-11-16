@@ -2,7 +2,7 @@
 # Usage: desktop_compact.sh set --dir DIR [--autocompact auto|TOKENS]
 #        desktop_compact.sh restore --dir DIR
 #        desktop_compact.sh protocol --report-to SESSION   (prints the report-back text for the kickoff prompt)
-#        desktop_compact.sh protocol --report-to SESSION --fork NAME   (prints the start of a fork's prompt)
+#        desktop_compact.sh protocol [--report-to SESSION] --fork NAME   (prints the start of a fork's prompt)
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -30,7 +30,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ "$cmd" = protocol ]; then
-  [ -n "$report_to" ] || die "--report-to is required"
+  [ -n "$report_to" ] || [ -n "$fork" ] || die "--report-to is required"
   if [ -n "$fork" ]; then
     fork_head "$fork" "$report_to"
   else
