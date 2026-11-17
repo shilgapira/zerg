@@ -166,7 +166,7 @@ $M status | grep "^win" | grep -o "never started\|listening" | sed 's/^/after on
 tc check
 $X put win README.md | tail -1 > $B/tunnel-file; $X put win . | tail -1 >> $B/tunnel-file; cut -c1-40 $B/tunnel-file
 { echo "Fetch both files."; cat $B/tunnel-file; } | $M send --from boss --to win "task: fetch" >/dev/null
-tc wait --timeout 30 | grep -E "^Subject|^Fetch|^Reply" | sed 's/: .*tunnel.py"/: tunnel.py/'
+tc wait --timeout 30 | grep -E "^Subject|^Fetch|^Reply|^Send" | sed 's/: .*tunnel.py"/: tunnel.py/'
 $M status | grep "^win" | grep -o "listening" | sed 's/^/after a wait: /'
 tc get $(awk 'NR==1{print $2}' $B/tunnel-file) | grep -o "sha256 ok"
 tc get $(awk 'NR==2{print $2}' $B/tunnel-file) | tail -1 | cut -c1-45
@@ -175,6 +175,8 @@ git -c init.defaultBranch=main clone -q "$TD/files/$(awk 'NR==2{print $3}' $B/tu
 echo ok > "$TW/result.txt" && tc upload result.txt; echo "flow passes" | tc send "verdict: done"
 echo "to api" | tc send "question for api" --to api
 $M peek api | grep -c "question for api" | sed 's/^/api got it: /'
+tc upload result.txt --to api; $M peek api | grep -c "file from win: result.txt" | sed 's/^/api got the file: /'
+tc upload result.txt --to nobody 2>&1 | tail -1; ls .zerg/data/win/received | wc -l | sed 's/^ */files kept: /'
 $M read boss | grep -E "^Subject|^flow passes"; $M peek win | wc -l | sed 's/^ */unread for win: /'
 step "tunnel: the other computer names its recipients, its mail says so, and it can't forge a message"
 echo x | tc send "to everyone" --to all 2>&1 | tail -1

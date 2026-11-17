@@ -30,7 +30,7 @@ On the other computer (tunnel.conf next to this file, written by the setup scrip
     tunnel.py check                 print the next message if one is waiting, without waiting
     tunnel.py send SUBJECT [--body-file F] [--to ROLE]   send a message (body from stdin unless --body-file)
     tunnel.py get ID [--out DIR]    download a file the boss staged, checking its SHA-256
-    tunnel.py upload PATH           send a file (a folder goes as a .tar.gz) to the boss
+    tunnel.py upload PATH [--to ROLE]   send a file (a folder goes as a .tar.gz), to the boss unless --to
     tunnel.py set-url https://IP:PORT   the boss's new address, when the client can't find it by itself
 """
 
@@ -596,15 +596,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not subject:
             raise BadRequest(400, "a message needs a subject")
         text = self.rfile.read(self.length(MAX_MAIL)).decode("utf-8", errors="replace")
-        # The other computer is less trusted than this one's sessions: it names each recipient, never everyone at
-        # once nor another computer's channel, and can't forge the line `mail.py read` prints between messages.
-        for target in (t.strip() for t in to.split(",")):
-            if target == "all" or role_dir(target).is_dir():
-                raise BadRequest(403, f"mail from another computer can't go to {target!r}: name a session here")
+        self.check_recipients(to)
+        # nor forge the line `mail.py read` prints between messages
         if any(line.startswith("===== ") for line in text.splitlines()):
             raise BadRequest(400, "a line may not start with '===== '")
         targets = self.server.hub.mail.deliver(self.server.hub.role, to, subject, text, via="tunnel")
         self.reply(200, f"sent to {', '.join(targets)}\n")
+
+    def check_recipients(self, to: str) -> None:
+        # The other computer is less trusted than this one's sessions: it names each recipient, never everyone at
+        # once nor another computer's channel.
+        for target in (t.strip() for t in to.split(",")):
+            if target == "all" or role_dir(target).is_dir():
+                raise BadRequest(403, f"mail from another computer can't go to {target!r}: name a session here")
+            self.server.hub.mail.inbox(target)  # an unknown role stops here, so an upload for it isn't kept
 
     def send_file(self) -> None:
         file_id = self.query().get("id", "")
@@ -625,6 +630,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         name = self.query().get("name", "")
         if not NAME_RE.match(name):
             raise BadRequest(400, "bad file name")
+        to = self.headers.get("X-To", "boss").strip() or "boss"
         left = self.length(MAX_UPLOAD)
         hub = self.server.hub
         folder = received_dir(hub.role)
@@ -654,7 +660,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if left or self.headers.get("X-Sha256", digest) != digest:
             path.unlink()
             raise BadRequest(400, "the upload was cut short" if left else "the file's SHA-256 doesn't match")
-        hub.mail.deliver(hub.role, "boss", f"file from {hub.role}: {name}",
+        try:
+            self.check_recipients(to)
+        except BaseException:
+            path.unlink()
+            raise
+        hub.mail.deliver(hub.role, to, f"file from {hub.role}: {name}",
                          f"{path.as_posix()}\n{path.stat().st_size} bytes, sha256 {digest}\n"
                          + ("Unpack it with Python's tarfile and filter='data', or check its paths first.\n"
                             if name.endswith((".tar.gz", ".tgz", ".tar")) else ""))
@@ -1073,7 +1084,7 @@ def fetch_one(client: Client, wait: float, patience: float) -> bool:
     for file_id, name in re.findall(r"^FILE ([0-9a-f]{8}) (\S+) [0-9a-f]{64}$", text, re.M):
         print(f"Fetch {name}: {command_line('get', file_id)}")
     reply_line = command_line("send", '"<subject>"', "--to", sender, "--body-file", "<file in your temp folder>")
-    print(f"Reply: {reply_line}"
+    print(f"Reply: {reply_line}\nSend a file back: {command_line('upload', '<path>', '--to', sender)}"
           + ("" if acked else "\n(The server didn't confirm it got this; it may come again: skip it then.)"))
     return True
 
@@ -1193,7 +1204,7 @@ def cmd_upload(ns: argparse.Namespace) -> None:
         with open(path, "rb") as f:
             reply = client.request("POST", f"/upload?name={urllib.parse.quote(safe_name(path.name))}", body=f,
                                    timeout=300, headers={"Content-Length": str(path.stat().st_size),
-                                                         "X-Sha256": sha256_file(path)})
+                                                         "X-Sha256": sha256_file(path), "X-To": ns.to})
             text = reply.read().decode("utf-8", errors="replace").strip()
     if reply.status != 200:
         fail(f"the upload failed: {text}")
@@ -1253,6 +1264,7 @@ def main() -> None:
     p.set_defaults(fn=cmd_get)
     p = sub.add_parser("upload")
     p.add_argument("path")
+    p.add_argument("--to", default="boss", help="the role the file goes to (default: boss)")
     p.set_defaults(fn=cmd_upload)
     p = sub.add_parser("set-url")
     p.add_argument("url")

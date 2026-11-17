@@ -52,7 +52,8 @@ the folder it runs in. Keep it to the task the user agreed to.
     commits since then (committed work only); tell it to fetch that branch.
   - Any other folder goes as a `.tar.gz`, for example a skill: say where to unpack it. A skills folder outside its
     work folder needs the user's OK there; the hello names Claude Code's when it runs under Claude Code.
-- Files it sends back arrive as a mail naming the saved copy in `.zerg/data/<role>/received/`.
+- Files it sends back arrive as a mail naming the saved copy in `.zerg/data/<role>/received/`, to the session it
+  names (the one whose message it answers), else the boss.
 - What its session may not do on a request from you (installing system software, changing settings outside its
   folder, credentials) it asks the user in its own chat. When a reply says it waits for the user, tell the user
   which computer and what to answer there.
