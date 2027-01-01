@@ -56,8 +56,8 @@ claude plugin marketplace update zerg
 claude plugin update zerg@zerg
 ```
 
-Running sessions pick up the new version after `/reload-plugins`. Tell the boss you updated, so it can have the team
-re-read the rules.
+Running sessions pick up the new version after `/reload-plugins`. Tell the boss you updated, so it can follow the
+upgrade steps in the [changelog](CHANGELOG.md) and have the team re-read the rules.
 
 ## Getting started
 

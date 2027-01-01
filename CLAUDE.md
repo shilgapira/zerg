@@ -32,6 +32,9 @@ load. Running sessions pick up edits only after `/reload-plugins`. An older inst
 that snapshot, and `claude --plugin-dir <this repo>` loads the folder for one session. A copied install refreshes
 only when `version` in `.claude-plugin/plugin.json` changes, so bump it with any change to a project's layout.
 
+Each version gets a section in `CHANGELOG.md`. A change that running teams or existing projects must act on, such as a
+new layout, gets steps under "Upgrading" there, not migration code.
+
 ## Layout
 
 - `skills/join/SKILL.md`: `/zerg:join <role>`, the rules every team session follows. Each role reads more from
