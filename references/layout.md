@@ -33,8 +33,8 @@ here.
 
 | Mechanism | Provided by | Used for | Assumption |
 |---|---|---|---|
-| Background jobs that wake the session | Bash with `run_in_background` (its tool timeout doesn't apply) | The mail waiter, long builds and tests | A tracked job's exit wakes the session; a process started with `&` does not |
-| Scheduled prompts | `CronCreate`, `CronList`, `CronDelete` | The boss's health check (`boss.md`) | Session-only: gone when the session ends |
+| Background jobs that wake the session | Bash with `run_in_background` (its tool timeout doesn't apply) | The mail waiter (the boss's also wakes it for a session marked CHECK), long builds and tests | A tracked job's exit wakes the session; a process started with `&` does not |
+| Scheduled prompts | `CronCreate`, `CronList`, `CronDelete` | The boss's resume after a usage stop (`boss.md`) | Session-only: gone when the session ends |
 | Session-to-session messages | `SendMessage` (`ListAgents` for names) | Waking a session marked CHECK, urgent stops | Lost when nobody listens; a run of about ten with no user message in between may be dropped. Mail is never capped, so everything else goes by mail |
 | Starting sessions | `/zerg:spawn` with what `task.py open` prints (Terminal.app, iTerm2, Ghostty, tmux, Windows Terminal, Claude Desktop); else the user with the command and kickoff `task.py open` prints | The bootstrap opening the boss, the boss opening the others | The kickoff's first line, `/zerg:join <role>`, is expanded as a slash command; the first launch may show macOS Automation (Terminal.app: Accessibility) prompts |
 | Permissions | Auto mode, and allow rules in `.claude/settings.json` for read-only git and zerg's mailbox and bookkeeping commands | Running the scripts and git without prompts | A command auto mode won't approve stops the session on a prompt only the user can answer |

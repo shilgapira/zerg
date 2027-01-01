@@ -14,7 +14,8 @@ running `wait` keeps a heartbeat file in the inbox, which `status` uses to tell 
                              block until ROLE has unread mail (exit 0; with --read, print it and mark it read) or
                              the timeout passes (default: none while CLAUDE_PID names the session, else 12 hours;
                              exit 1); exits at once when another waiter for ROLE is running. Run it as a tracked
-                             background job to be woken by new mail
+                             background job to be woken by new mail. The boss's waiter also exits, printing
+                             "mail: CHECK <role> ...", when a role becomes CHECK (see status) after it started
     mail.py last ROLE [N]    reprint the N newest read messages (default 1)
     mail.py status           per role: session title, waiter state, unread mail and its age, last mail
                              sent; CHECK marks a role with mail unread for long and nobody listening
@@ -42,6 +43,7 @@ HEARTBEAT_STALE_S = 30.0
 # A session reads its mail and restarts its waiter within this, so a shorter gap is not reported as gone.
 GRACE_S = 120.0
 CHECK_AFTER_S = 600.0
+CHECK_SCAN_POLLS = 10  # the boss's waiter looks for CHECK roles every 10 polls, about 30 s
 ROLE_RE = re.compile(r"^[a-z][a-z0-9_-]*$")
 STAMP_LOCK = threading.Lock()
 LAST_STAMP = ""
@@ -206,6 +208,25 @@ def live_waiter(role: str) -> int | None:
     return pid if isinstance(pid, int) and pid_alive(pid) else None
 
 
+def checks_since(now: float) -> dict[str, float]:
+    """Each role marked CHECK, with when it became one: its oldest unread mail's arrival plus CHECK_AFTER_S."""
+    found = {}
+    for role in roles():
+        mail = [t for t in map(arrived, unread(role)) if t is not None]
+        if mail and now - min(mail) > CHECK_AFTER_S and not live_waiter(role):
+            found[role] = min(mail) + CHECK_AFTER_S
+    return found
+
+
+def report_new_checks(started: float) -> bool:
+    """Only a role that became CHECK after this waiter started, so a stuck one wakes the boss once, not each restart."""
+    fresh = [role for role, since in checks_since(time.time()).items() if since > started and role != "boss"]
+    for role in fresh:
+        where = "on another computer" if (main_checkout() / ".zerg" / "tunnel" / role).is_dir() else "here"
+        print(f"mail: CHECK {role} ({where}): mail unread over {minutes(CHECK_AFTER_S)} and no waiter listening")
+    return bool(fresh)
+
+
 def cmd_wait(ns: argparse.Namespace) -> None:
     refuse_remote(ns.role)
     beat = inbox(ns.role) / HEARTBEAT
@@ -215,7 +236,9 @@ def cmd_wait(ns: argparse.Namespace) -> None:
     owner = int(os.environ["CLAUDE_PID"]) if os.environ.get("CLAUDE_PID", "").isdigit() else None
     # With its session known, the waiter ends with that session; a timeout would only wake an idle one for nothing.
     timeout = ns.timeout if ns.timeout is not None else (None if owner else 43200.0)
-    deadline = time.time() + timeout if timeout is not None else None
+    started = time.time()
+    deadline = started + timeout if timeout is not None else None
+    polls = 0
     try:
         while deadline is None or time.time() < deadline:
             if owner and not pid_alive(owner):
@@ -228,6 +251,10 @@ def cmd_wait(ns: argparse.Namespace) -> None:
                 else:
                     print(f"mail: {len(messages)} unread for {ns.role}, run: zerg mail read {ns.role}")
                 return
+            # The boss's waiter also wakes it for a session that stopped reading its mail.
+            if ns.role == "boss" and polls % CHECK_SCAN_POLLS == 0 and report_new_checks(started):
+                return
+            polls += 1
             time.sleep(POLL_S)
     finally:
         # Kept, marked ended, so `status` can tell how long the role has had no waiter.
@@ -264,6 +291,7 @@ def cmd_status(_: argparse.Namespace) -> None:
         if (m := re.match(r"\d{8}-\d{6}-\d{3}-([a-z0-9_-]+)-\d+\.md$", path.name)) and (t := arrived(path)):
             last[m[1]] = max(last.get(m[1], 0.0), t)
     now = time.time()
+    checks = checks_since(now)
     for role in roles():
         beat = read_json(box() / role / HEARTBEAT)
         gone = now - beat.get("time", 0)
@@ -278,7 +306,7 @@ def cmd_status(_: argparse.Namespace) -> None:
             state = f"gone {minutes(gone)}"
         mail = [t for t in map(arrived, unread(role)) if t is not None]
         oldest = now - min(mail) if mail else 0.0
-        check = not listening and oldest > CHECK_AFTER_S
+        check = role in checks
         sent = f"{minutes(now - last[role])} ago" if role in last else "never"
         print(f"{role:<14} {title(role):<24} {state:<16} unread {len(mail):<2}"
               f"{f' (oldest {minutes(oldest)})' if mail else '':<16} last sent {sent:<12}{'  CHECK' if check else ''}")

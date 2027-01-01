@@ -28,16 +28,15 @@ production to the other sessions and subagents and keeps its own context for coo
 
 ## Routines
 
-- **Mail health check, every 30 minutes while work is in flight**: a scheduled prompt to yourself, with exactly this
-  text: "zerg mail health check (boss.md, Routines): run `zerg mail status`; send each role marked CHECK one direct
-  message, \"start your mail waiter, read your mail\". If nothing is in flight, delete this check. With nothing to act
-  on, end without a message to the user." Create it when you hand out work, and delete it when nothing is in flight
-  (every session done or paused, the team waiting on the user); after a restart or compaction, `CronList` and create
-  it only if work is in flight and it's missing. A role on another computer can't get a direct message: check `zerg
-  tunnel status <role>`, and if its server runs, ask the user to start the wait again on that computer. A session
-  that stays CHECK may be stuck on a permission prompt: tell the user which session. If the project uses `usage.py`,
-  run it (it applies `usage_stop` from `etc/zerg/config.json`): at exit 2, pause the project and schedule one prompt
-  at the reset time it printed, to resume.
+- **A session marked CHECK**: your waiter also wakes you when a session's mail sits unread with no waiter listening,
+  printing "mail: CHECK <role> (here)" instead of mail. Send that role one direct message, "start your mail waiter,
+  read your mail", then start your waiter again; it reports each role once, so a session that stays CHECK doesn't
+  wake you again. A role "(on another computer)" can't get a direct message: check `zerg tunnel status <role>`, and
+  if its server runs, ask the user to start the wait again on that computer. A session that stays CHECK may be stuck
+  on a permission prompt: `zerg mail status` lists every role marked CHECK; tell the user which session to look at.
+- **Usage**: if the project uses `usage.py`, run it when you hand out work and after each merge (it applies
+  `usage_stop` from `etc/zerg/config.json`): at exit 2, pause the project and schedule one prompt at the reset time
+  it printed, to resume.
 - **Unmerged-work audit**, at every pause and after each of your compactions: `task.py audit`. For each branch it
   marks NOT LANDED that your state file doesn't already account for, ask its owner whether to send it, park it (with
   a todo) or drop it (they delete the branch once you agree), and note the answer under Open threads in your state
@@ -88,17 +87,16 @@ acting, not an earlier estimate. Reread this section, then:
    > then hold: take no new work until I mail you, and keep your waiter running. Merge requests whose checks already
    > passed may still go. Keep working: <roles and why, or none>. In-flight user requests: <continue / stop>. No reply
    > needed.
-2. Delete the health-check prompt.
-3. Run the unmerged-work audit; journal the pause and what is in flight; tell the user what waits.
+2. Run the unmerged-work audit; journal the pause and what is in flight; tell the user what waits.
 
-To resume: re-create the health check, and mail each session its task; its waiter wakes it.
+To resume: mail each session its task; its waiter wakes it.
 
 ## After a compaction or a usage-limit stop
 
 1. The start steps of `/zerg:join` (state file, project.md, mail, waiter), and this file.
 2. `mail.py status` and `git log --oneline -5 main`: which sessions exist (role and title) and where each is, what
    landed.
-3. Make sure the health check exists if work is in flight; run the audit; continue from the state file.
+3. Run the audit; continue from the state file.
 
 After a usage limit, the harness tells every session the limit reset and each resumes from its own state file;
 wake only those marked CHECK.

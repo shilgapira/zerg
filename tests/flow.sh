@@ -243,6 +243,17 @@ $X open win --host 127.0.0.5 | head -1 | cut -c1-90; grep -o 'HOST = "[0-9.]*"' 
 $X close win | cut -c1-40
 ls .zerg/data/win/received | wc -l | sed 's/^ */received files kept: /'
 $X open win --title "Relay Windows" --host 127.0.0.1 --no-copy | head -1; $X close win | cut -c1-40
+step "the boss's waiter wakes it for a session that becomes CHECK, not one already CHECK (35 s)"
+cd "$R" && for r in $($M roles); do [ "$r" = boss ] || $M read $r > /dev/null 2>&1; done
+age() {  # backdate mail by $1 seconds
+  $PY -c "import os, sys, time; t = time.time() - float(sys.argv[1]); [os.utime(p, (t, t)) for p in sys.argv[2:]]" "$@"
+}
+echo x | $M send --from boss --to api "old" > /dev/null; age 700 .zerg/mail/api/*.md
+$M status | grep "^api" | grep -o "CHECK" | sed 's/^/api before the wait: /'
+$M wait boss --timeout 3; echo "exit $? (api was CHECK already: no wake)"
+echo x | $M send --from boss --to mobile "new" > /dev/null; age 590 .zerg/mail/mobile/*.md
+$M wait boss --timeout 60; echo "exit $?"
+$M read api > /dev/null; $M read mobile > /dev/null
 step "runtime files stay out of git"
 cd "$R" && git status --porcelain --untracked-files=all | sed "s/^/UNTRACKED: /"; echo "status checked"
 step "refusals"

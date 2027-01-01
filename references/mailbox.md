@@ -26,7 +26,7 @@ session with the mail in the job's output. Start it again each time it exits, an
   `;`. A waiter started wrong may still mark mail read; `mail.py last <role>` shows it.
 - One waiter per role: `wait` exits at once when one is running. That is not mail; carry on.
 - `mail.py status` shows each waiter as listening, between reads or gone (how long), and marks CHECK a role whose
-  mail sits unread with nobody listening.
+  mail sits unread with nobody listening. The boss's waiter wakes the boss when a role becomes CHECK.
 
 ## Writing mail
 
