@@ -15,10 +15,11 @@ newer than the one the team was running, oldest first. A version without them ne
 
 ### Upgrading
 
-1. The boss deletes its 30-minute mail check: find it with CronList, remove it with CronDelete, and take any mention of
+1. Run `/reload-plugins` in the boss's session if you haven't yet, so that the steps below use the new version.
+2. The boss deletes its 30-minute mail check: find it with CronList, remove it with CronDelete, and take any mention of
    it out of `.zerg/state/boss.md`.
-2. The boss reads `references/boss.md` again, then stops its mail waiter and starts it again, so that the new one runs.
-3. For each open tunnel channel, the boss stops its server's background job and starts it again with
+3. The boss reads `references/boss.md` again, then stops its mail waiter and starts it again, so that the new one runs.
+4. For each open tunnel channel, the boss stops its server's background job and starts it again with
    `zerg tunnel serve <role>`. To use `upload --to`, the other computer also needs the new client:
    `zerg tunnel open <role>` prints the prompt to paste there again.
 

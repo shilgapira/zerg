@@ -37,9 +37,9 @@ production to the other sessions and subagents and keeps its own context for coo
 - **Usage**: if the project uses `usage.py`, run it when you hand out work and after each merge (it applies
   `usage_stop` from `etc/zerg/config.json`): at exit 2, pause the project and schedule one prompt at the reset time
   it printed, to resume.
-- **After a plugin update**, when the user tells you about one: read `CHANGELOG.md` in the plugin's folder (the parent
-  of the folder `command -v zerg` prints), follow the "Upgrading" steps of each version newer than the one the team
-  was running, then mail the sessions to re-read their rules.
+- **After a plugin update**, when the user tells you about one: read `CHANGELOG.md` in the plugin's folder (the one
+  that holds the `bin/zerg` that `command -v zerg` prints), follow the "Upgrading" steps of each version
+  newer than the one the team was running, then mail the sessions to re-read their rules.
 - **Unmerged-work audit**, at every pause and after each of your compactions: `task.py audit`. For each branch it
   marks NOT LANDED that your state file doesn't already account for, ask its owner whether to send it, park it (with
   a todo) or drop it (they delete the branch once you agree), and note the answer under Open threads in your state
