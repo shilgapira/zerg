@@ -194,6 +194,12 @@ def role_dir(role: str) -> Path:
     return mail_module().main_checkout() / ".zerg" / "tunnel" / role
 
 
+def is_remote(role: str) -> bool:
+    """A channel's role, also after `close`, which leaves its inbox and state file."""
+    state = mail_module().main_checkout() / ".zerg" / "state" / f"{role}.md"
+    return role_dir(role).is_dir() or (state.exists() and STATE_MARK in state.read_text(encoding="utf-8-sig"))
+
+
 def received_dir(role: str) -> Path:
     """Files from the other side are kept data: `close` leaves them."""
     return mail_module().main_checkout() / ".zerg" / "data" / role / "received"
@@ -597,7 +603,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise BadRequest(400, "a message needs a subject")
         text = self.rfile.read(self.length(MAX_MAIL)).decode("utf-8", errors="replace")
         self.check_recipients(to)
-        # nor forge the line `mail.py read` prints between messages
+        # It can't forge the line `mail.py read` prints between messages.
         if any(line.startswith("===== ") for line in text.splitlines()):
             raise BadRequest(400, "a line may not start with '===== '")
         targets = self.server.hub.mail.deliver(self.server.hub.role, to, subject, text, via="tunnel")
@@ -605,11 +611,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def check_recipients(self, to: str) -> None:
         # The other computer is less trusted than this one's sessions: it names each recipient, never everyone at
-        # once nor another computer's channel.
+        # once nor another computer's channel, open or closed. One answer for all, which doesn't list the roles.
+        known = self.server.hub.mail.roles()
         for target in (t.strip() for t in to.split(",")):
-            if target == "all" or role_dir(target).is_dir():
-                raise BadRequest(403, f"mail from another computer can't go to {target!r}: name a session here")
-            self.server.hub.mail.inbox(target)  # an unknown role stops here, so an upload for it isn't kept
+            if target not in known or is_remote(target):
+                raise BadRequest(403, f"can't send to {target!r}: name the boss or a session on the boss's computer")
 
     def send_file(self) -> None:
         file_id = self.query().get("id", "")
@@ -662,13 +668,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise BadRequest(400, "the upload was cut short" if left else "the file's SHA-256 doesn't match")
         try:
             self.check_recipients(to)
+            hub.mail.deliver(hub.role, to, f"file from {hub.role}: {name}",
+                             f"{path.as_posix()}\n{path.stat().st_size} bytes, sha256 {digest}\n"
+                             + ("Unpack it with Python's tarfile and filter='data', or check its paths first.\n"
+                                if name.endswith((".tar.gz", ".tgz", ".tar")) else ""))
         except BaseException:
             path.unlink()
             raise
-        hub.mail.deliver(hub.role, to, f"file from {hub.role}: {name}",
-                         f"{path.as_posix()}\n{path.stat().st_size} bytes, sha256 {digest}\n"
-                         + ("Unpack it with Python's tarfile and filter='data', or check its paths first.\n"
-                            if name.endswith((".tar.gz", ".tgz", ".tar")) else ""))
         self.reply(200, f"received {name}, sha256 {digest}\n")
 
 

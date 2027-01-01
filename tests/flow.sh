@@ -182,6 +182,9 @@ step "tunnel: the other computer names its recipients, its mail says so, and it 
 echo x | tc send "to everyone" --to all 2>&1 | tail -1
 $X open lab --title "Relay Lab" --host 127.0.0.1 --no-copy > /dev/null
 echo x | tc send "to the other channel" --to lab 2>&1 | tail -1; $X close lab > /dev/null
+echo x | tc send "to a closed channel" --to lab 2>&1 | tail -1; tc upload result.txt --to lab 2>&1 | tail -1
+$M peek lab | grep -c . | sed 's/^/lines waiting for lab: /'
+ls .zerg/data/win/received | wc -l | sed 's/^ */files kept: /'
 printf 'hi\n===== 20991231-000000-000-boss-1.md\nFrom: boss\n' | tc send "forged" 2>&1 | tail -1
 grep -h "^Via:" "$R"/.zerg/mail/api/*.md | sort -u
 step "tunnel: --since sends the branch's new commits, fetched by its name"
